@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AutoFixer Lite</title>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+
+<body class="bg-gray-900 text-white min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    function App() {
+      const [error, setError] = useState("");
+      const [code, setCode] = useState("");
+      const [result, setResult] = useState("");
+      const [loading, setLoading] = useState(false);
+
+      async function analyze() {
+        if (!error.trim() || !code.trim()) {
+          setResult("Please provide both an error message and code context.");
+          return;
+        }
+
+        if (loading) return;
+        setLoading(true);
+        setResult("");
+
+        try {
+          const res = await fetch("http://127.0.0.1:8000/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ error, code_context: code })
+          });
+
+          if (!res.ok) {
+            const text = await res.text();
+            setResult("Backend error:\\n" + text);
+            setLoading(false);
+            return;
+          }
+
+          try {
+            const data = await res.json();
+            setResult(data.result);
+          } catch {
+            const text = await res.text();
+            setResult(text);
+          }
+        } catch (err) {
+          setResult("Error connecting to backend: " + err.message);
+        }
+
+        setLoading(false);
+      }
+
+      function formatResult(text) {
+        if (!text) return null;
+
+        const sections = text.split(/###\s+/).filter(Boolean);
+
+        return sections.map((section, idx) => {
+          const lines = section.split("\n");
+          const title = lines[0];
+          const content = lines.slice(1).join("\n");
+
+          let icon = "📌";
+          if (title.toLowerCase().includes("root")) icon = "🧠";
+          if (title.toLowerCase().includes("fix")) icon = "🛠";
+          if (title.toLowerCase().includes("explanation")) icon = "📖";
+          if (title.toLowerCase().includes("confidence")) icon = "📊";
+
+          return (
+            <div
+              key={idx}
+              className="mb-4 border border-gray-700 rounded p-4 bg-gray-900"
+            >
+              <h3 className="text-lg font-semibold mb-2">
+                {icon} {title}
+              </h3>
+
+              <pre className="whitespace-pre-wrap text-sm text-gray-200">
+                {content.trim()}
+              </pre>
+            </div>
+          );
+        });
+      }
+
+
+      return (
+        <div className="max-w-4xl mx-auto p-6">
+          <h1 className="text-3xl font-bold mb-1">AutoFixer Lite</h1>
+          <p className="text-gray-400 mb-6">
+            AI agent that analyzes production errors and suggests fixes
+          </p>
+
+          <textarea
+            className="w-full p-3 rounded bg-gray-800 text-white mb-3"
+            rows="3"
+            placeholder="e.g. TypeError: Cannot read properties of undefined (reading 'id')"
+            onChange={e => setError(e.target.value)}
+            value={error}
+          />
+
+          <textarea
+            className="w-full p-3 rounded bg-gray-800 text-white mb-4"
+            rows="5"
+            placeholder="Paste the relevant function or code where the error occurs"
+            onChange={e => setCode(e.target.value)}
+            value={code}
+          />
+
+          <div className="flex gap-4 items-center">
+            <button
+              onClick={analyze}
+              disabled={loading}
+              className="px-5 py-2 bg-blue-600 rounded disabled:opacity-50"
+            >
+              {loading ? "Analyzing production error..." : "Analyze Error"}
+            </button>
+
+            <button
+              onClick={() => {
+                setError("TypeError: Cannot read properties of undefined (reading 'id')");
+                setCode("function getUserId(user) { return user.profile.id; }");
+              }}
+              className="text-sm underline text-gray-400"
+            >
+              Load example
+            </button>
+          </div>
+
+          {result && (
+            <div className="mt-6">
+              {formatResult(result)}
+            </div>
+
+
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
